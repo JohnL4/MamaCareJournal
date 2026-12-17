@@ -20,7 +20,6 @@ elder care log including (but not limited to) the following:
   * Ago, by adjusting EntryTime to correspond to 9 pm of the previous day (for "Last Night"), 24 hours previous (for
     "Yesterday"), 9 pm of the night before the previous day, and a "Night Before Last" value indicating 24 hours prior
     to "Last Night".
-* I also have a number of fields that can have the value "No Entry" which I would like to appear as simply the empty string.
 
 What is the best way to achieve this?  Should I create a second view (and if so, how do I do that?).  Should I create an
 interface?  (Note that I have no AI credits, since I'm on the free tier.)  Should I do something with Google Drive and
@@ -50,4 +49,8 @@ download data and process it offline with another tool (possibly custom-written)
 
 I want to add an ``AttachmentNote`` to the display view that will be driving data (assuming I use that approach). If no
 attachments, should be blank, otherwise should be a text string containing "1 Attachment" or "*n* Attachments" if n>1.
+(I understand from earlier chats that the best way to do this is not as an AirTable field, but in the custom report
+logic.
 
+I understand from earlier chats that Google Apps is the way forward, given the split between technical builders and
+non-technical "users".
