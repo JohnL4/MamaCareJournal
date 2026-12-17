@@ -1,3 +1,8 @@
+---
+title: Initial prompts
+notes: >
+    These are the initial prompts I used for thsi project.  They sort of serve as an overall statement of intention and specification here.
+---
 I have the free tier of AirTable.  I have a base, a single table at the moment, with a number of fields describing an elder care log including (but not limited to) the following:
 
 * A EntryTime, including date, time and timezone.
