@@ -1,4 +1,4 @@
-```
+```formula
 IF(
   {TimeOfIncident},
   {TimeOfIncident},
