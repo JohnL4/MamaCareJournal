@@ -1,17 +1,15 @@
 /**
  * Fetch new CareLog rows and refresh the shared report Doc.
- * @return {string} Doc URL
  */
-function buildCareReport() {
-  var doc = openOrCreateReportDoc_();
-  var state = readReportState(doc) || emptyReportState_();
-  var isFirstBuild = !state.entries.length && !state.lastEntryId;
-  var lastEntryId = isFirstBuild ? null : state.lastEntryId;
-  var records = fetchAirtableRecords(lastEntryId);
-  var incoming = [];
-  var i;
-  for (i = 0; i < records.length; i++) {
-    var entry = normalizeRecord_(records[i]);
+function buildCareReport(): string {
+  const doc = openOrCreateReportDoc_();
+  let state = readReportState(doc) || emptyReportState_();
+  const isFirstBuild = !state.entries.length && !state.lastEntryId;
+  const lastEntryId = isFirstBuild ? null : state.lastEntryId;
+  const records = fetchAirtableRecords(lastEntryId);
+  const incoming: ReportEntry[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const entry = normalizeRecord_(records[i]);
     if (entry) {
       incoming.push(entry);
     }
@@ -25,12 +23,12 @@ function buildCareReport() {
   return doc.getUrl();
 }
 
-function openOrCreateReportDoc_() {
-  var id = getReportDocId_();
+function openOrCreateReportDoc_(): GoogleAppsScript.Document.Document {
+  const id = getReportDocId_();
   if (id) {
     return DocumentApp.openById(id);
   }
-  var doc = DocumentApp.create(
+  const doc = DocumentApp.create(
     CONFIG.reportTitle + ' — ' +
     Utilities.formatDate(new Date(), CONFIG.timeZone, 'yyyy-MM-dd HH:mm')
   );
@@ -42,10 +40,9 @@ function openOrCreateReportDoc_() {
 /**
  * Install a daily trigger for buildCareReport. Safe to run more than once.
  */
-function installDailyTrigger() {
-  var triggers = ScriptApp.getProjectTriggers();
-  var i;
-  for (i = 0; i < triggers.length; i++) {
+function installDailyTrigger(): void {
+  const triggers = ScriptApp.getProjectTriggers();
+  for (let i = 0; i < triggers.length; i++) {
     if (triggers[i].getHandlerFunction() === 'buildCareReport') {
       ScriptApp.deleteTrigger(triggers[i]);
     }

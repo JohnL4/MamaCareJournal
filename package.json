@@ -1,0 +1,12 @@
+{
+  "name": "mama-care-journal",
+  "private": true,
+  "description": "TypeScript sources for the Mama Care Journal Apps Script report.",
+  "scripts": {
+    "build": "tsc && node scripts/copy-manifest.js"
+  },
+  "devDependencies": {
+    "@types/google-apps-script": "^1.0.83",
+    "typescript": "^5.7.2"
+  }
+}

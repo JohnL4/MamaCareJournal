@@ -2,7 +2,7 @@
  * Mama Care Journal report configuration.
  * Secrets and the reusable Doc id live in Script Properties, not in this file.
  */
-var CONFIG = {
+const CONFIG: ReportConfig = {
   baseId: 'appMdGQssem2YmPCi',
   tableName: 'CareLog',
   viewName: 'Grid view for Display',
@@ -85,38 +85,38 @@ var CONFIG = {
   }
 };
 
-var STATE_BEGIN = '<<<CARELOG_STATE>>>';
-var STATE_END = '<<<END_CARELOG_STATE>>>';
-var COLOR_INSERTED = '#0000FF';
-var COLOR_FLAG = '#FF0000';
-var COLOR_DEFAULT = '#000000';
+const STATE_BEGIN = '<<<CARELOG_STATE>>>';
+const STATE_END = '<<<END_CARELOG_STATE>>>';
+const COLOR_INSERTED = '#0000FF';
+const COLOR_FLAG = '#FF0000';
+const COLOR_DEFAULT = '#000000';
 
-function scriptProp_(name) {
+function scriptProp_(name: string): string | null {
   return PropertiesService.getScriptProperties().getProperty(name);
 }
 
-function setScriptProp_(name, value) {
+function setScriptProp_(name: string, value: string): void {
   PropertiesService.getScriptProperties().setProperty(name, value);
 }
 
-function getPat_() {
-  var pat = scriptProp_('AIRTABLE_PAT');
+function getPat_(): string {
+  const pat = scriptProp_('AIRTABLE_PAT');
   if (!pat) {
     throw new Error('Set Script Property AIRTABLE_PAT');
   }
   return pat;
 }
 
-function getBaseId_() {
+function getBaseId_(): string {
   return scriptProp_('AIRTABLE_BASE_ID') || CONFIG.baseId;
 }
 
-function getReportDocId_() {
+function getReportDocId_(): string {
   return scriptProp_('REPORT_DOC_ID') || '';
 }
 
-function fetchFieldNames_() {
-  var f = CONFIG.fields;
+function fetchFieldNames_(): string[] {
+  const f = CONFIG.fields;
   return [
     f.entryId,
     f.effectiveDate,
