@@ -3,64 +3,128 @@
 Standalone Apps Script project that reads `CareLog` and writes a shared Google Doc. Caregivers open
 the Doc only. They do not need Airtable access for the report.
 
-Sources are TypeScript in `src/`. `tsc` emits global JavaScript into `dist/` for `clasp push`.
-Apps Script has no module loader, so the sources use no `import` or `export`.
+`buildCareReport` runs in Apps Script, from the editor or the daily trigger. `clasp` only creates
+the script project and pushes source.
+
+## Architecture
+
+Sources are TypeScript in `src/`, with no `import` or `export`. `npm run build` is defined in
+`package.json` and writes `dist/`, including a copy of `apps-script/appsscript.json`. `clasp push`
+uploads `dist/`. Base, view, and field names are in `src/Config.ts`. Secrets and the Doc id stay in
+Script Properties: required `AIRTABLE_PAT`; optional `AIRTABLE_BASE_ID` and `REPORT_DOC_ID`. If
+`REPORT_DOC_ID` is unset, the first run creates the Doc and stores its id.
+
+```mermaid
+flowchart LR
+  srcTs[src TypeScript] --> tsc[npm run build]
+  manifest[appsscript.json] --> tsc
+  tsc --> distJs[dist JavaScript]
+  distJs --> claspPush[clasp push]
+  claspPush --> gas[Apps Script project]
+  gas --> airtable[Airtable CareLog]
+  gas --> doc[Shared Google Doc]
+```
+
+Run behavior is in `src/Main.ts`:
+
+- No state block and no day headings: first build of every row in the configured view.
+- Later runs with new rows: insert them into the existing Doc, then update the generated-at line
+  and the state block.
+- No new rows: leave the Doc unchanged, including the generated-at line and the state block.
+- Day headings present and state block missing: skip, so existing entries are not duplicated.
+
+The state block is described in `src/State.ts`. It stores `lastEntryId` and a warning for editors
+not to delete it.
+
+Edits or deletes of already-ingested Airtable rows are not applied. A full rebuild needs a new Doc
+with no day headings and no state block.
 
 ## What the report shows
 
 - Days grouped by `EffectiveDateOfIncident`, oldest first
 - Day header: ADL maxima in a four-column table when any ADL value exists
-- Same line: average weight when present, then incident labels; incidents omitted when none
+- Same line: minimum weight when present, then incident labels; incidents omitted when none
 - Each entry: effective time, optional temperature, Notes, then a bold attachment count
-- Flagged entries: time in bold red underline
+- Entries flagged for discussion with a healthcare provider: time in bold red underline
 - Later backdated inserts: blue text
 
-The first run reads the full `Grid view for Display`. Later runs fetch only rows with
-`EntryID` greater than the high-water mark stored in the Doc.
+## Permissions
 
-Edits or deletes of already-ingested Airtable rows are not applied. Build a new Doc if you need a
-full rebuild.
+### Airtable token
 
-## Airtable token
+The minimum token can list records. The account that creates it needs at least read-only access to
+the base.
 
 1. Open [https://airtable.com/create/tokens](https://airtable.com/create/tokens).
 2. Create a token with scope `data.records:read`.
 3. Add only the **Mama Care Log** base.
 4. Copy the full token once. Do not commit it or paste it into chat.
 
+### Apps Script
+
+The minimum set is `oauthScopes` in `apps-script/appsscript.json`. Grant every scope in that list
+when `buildCareReport` or `installDailyTrigger` asks. `buildCareReport` needs Documents, per-file
+Drive, and external requests. `script.scriptapp` is for `installDailyTrigger` and unattended daily
+runs. The manifest does not request access to every Drive file.
+
+### clasp
+
+`clasp` is only for install and source push. The minimum for `clasp create`, `clasp clone`, and
+`clasp push` is:
+
+- `https://www.googleapis.com/auth/script.projects`
+- `https://www.googleapis.com/auth/drive.file`
+- `https://www.googleapis.com/auth/drive.metadata.readonly`
+
+`https://www.googleapis.com/auth/logging.read` is optional, and only for `clasp logs`. This project
+does not need `script.deployments`, `script.webapp.deploy`, `service.management`, or
+`cloud-platform`.
+
+Default `clasp login` asks for the broader bundle in
+[clasp login documentation](https://github.com/google/clasp#login). If Google allows a partial
+grant, leave the unneeded items unchecked. If create or push fails after a partial grant, log in
+again and add only the scope the failure requires. `clasp login --use-project-scopes` authorizes
+the Apps Script manifest. Those scopes do not replace `script.projects`, so they are not a
+substitute for a push login.
+
 ## Build and deploy
 
-1. Enable the Apps Script API at
-   [https://script.google.com/home/usersettings](https://script.google.com/home/usersettings).
-2. `npm install`
-3. `clasp login` with the limited scopes already chosen.
-4. `clasp create --type standalone --rootDir dist`, or clone an existing script id with the same
+1. Sign in to the Google account that will own the script and that `clasp` will use.
+2. Open [https://script.google.com/home/usersettings](https://script.google.com/home/usersettings).
+3. Turn **Google Apps Script API** on. The setting is off by default. It lets authorized apps,
+   including `clasp`, create and update script projects. See
+   [Grant third-party applications access](https://developers.google.com/apps-script/api/how-tos/enable).
+4. `npm install`
+5. `clasp login` with the minimum `clasp` scopes above.
+6. `clasp create --type standalone --rootDir dist`, or clone an existing script id with the same
    `rootDir`.
-5. `npm run build`
-6. `clasp push`
-7. In the Apps Script editor, set Script Property `AIRTABLE_PAT`. Optional:
-   `AIRTABLE_BASE_ID`, `REPORT_DOC_ID`.
-8. Run `buildCareReport` once and authorize Documents, Drive, external requests, and triggers.
-9. Open the Doc URL from the execution log. Confirm the layout.
-10. Share the Doc with readers. Do not give them edit access unless they should change the report.
-11. After the layout is right, run `installDailyTrigger` once, or add a time-driven trigger for
+7. `npm run build`
+8. `clasp push`. If create, clone, or push reports that the Script API is not enabled, confirm the
+   toggle is on for the same account. `clasp show-authorized-user` prints the account `clasp` is
+   using.
+9. In the Apps Script editor, set Script Property `AIRTABLE_PAT`. Optional: `AIRTABLE_BASE_ID`,
+   `REPORT_DOC_ID`.
+10. Run `buildCareReport` once and grant every scope in `apps-script/appsscript.json`.
+11. Open the Doc URL from the execution log. Confirm the layout.
+12. Share the Doc with readers. Do not give them edit access unless they should change the report.
+13. After the layout is right, run `installDailyTrigger` once, or add a time-driven trigger for
     `buildCareReport`.
 
 Later deploys: `npm run build` then `clasp push`. Do not edit generated files in the web editor.
 
-To point the script at a different Doc, set `REPORT_DOC_ID` to that Doc id. If the Doc has no state
-block, the next run treats it as a first build and reads every CareLog row.
+To point the script at a different Doc, set `REPORT_DOC_ID` to that Doc id. Run behavior for a Doc
+that is missing a state block is listed under Architecture.
 
-Keep `.clasp.json` out of commits if it contains your script id and you do not want it published.
-`clasp` is a global install, not a project dependency.
+`.clasp.json` and `.clasprc.json` are listed in `.gitignore`. `clasp` is a global install, not a
+project dependency.
 
 ## Files
 
-- `src/types.ts` — shared report and Airtable shapes
-- `src/Config.ts` — base, view, field names, ADL and incident label order
-- `src/Airtable.ts` — paginated fetch and record normalization
-- `src/State.ts` — Doc state block with `lastEntryId`, inserted flags, and a warning for human editors not to
-  delete the block
-- `src/Report.ts` — merge, aggregates, Doc layout
+- `src/types.ts` — report and Airtable shapes
+- `src/Config.ts` — base, view, field names, labels, state markers
+- `src/Airtable.ts` — paginated CareLog fetch and record normalization
+- `src/State.ts` — state block with `lastEntryId` and the deletion warning
+- `src/Report.ts` — first-build layout, sorting, and shared formatting
+- `src/Incremental.ts` — insert new rows into an existing report
 - `src/Main.ts` — `buildCareReport` and `installDailyTrigger`
-- `apps-script/appsscript.json` — Apps Script manifest copied into `dist/` by the build
+- `apps-script/appsscript.json` — manifest and OAuth scopes, copied into `dist/`
