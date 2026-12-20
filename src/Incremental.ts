@@ -276,6 +276,7 @@ function insertNewDay_(
       ? body.insertParagraph(index, parts.join('    '))
       : body.appendParagraph(parts.join('    '));
     p.editAsText().setForegroundColor(blue ? COLOR_INSERTED : COLOR_DEFAULT);
+    styleWeightIncidentsLine_(p);
     setParagraphSpacing_(p, 0, 2);
   }
 }
@@ -401,6 +402,7 @@ function updateWeightIncidents_(
       } else {
         day.summary.editAsText().setForegroundColor(COLOR_DEFAULT);
       }
+      styleWeightIncidentsLine_(day.summary);
     }
     return;
   }
@@ -414,6 +416,7 @@ function updateWeightIncidents_(
     ? body.insertParagraph(index, text)
     : body.appendParagraph(text);
   p.editAsText().setForegroundColor(color);
+  styleWeightIncidentsLine_(p);
   setParagraphSpacing_(p, 0, 2);
   day.summary = p;
 }
@@ -555,6 +558,7 @@ function appendToExistingEntry_(
     const para = empty ? bodyCell.getChild(0).asParagraph() : bodyCell.appendParagraph('');
     para.setText(text);
     para.editAsText().setForegroundColor(color);
+    styleTemperatureLine_(para);
   }
 
   const notes = notesText_(entry.notes);

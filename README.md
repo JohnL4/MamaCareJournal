@@ -49,8 +49,10 @@ with no day headings and no state block.
 - ADL value cells use a background for Independent, Prompted or Set Up, Hands-on Assistance,
   and Unable. Empty ADL cells stay unfilled. ADL table text stays at the default color.
 - A blank line separates the ADL table from the Weight/Incidents line when both are present.
-- Same line: minimum weight when present, then incident labels; incidents omitted when none
-- Each entry: effective time, optional temperature, Notes, then a bold attachment count
+- Same line: minimum weight when present, then incident labels; incidents omitted when none.
+  `Weight:` and `Incidents:` are bold.
+- Each entry: effective time, optional temperature with bold `Temperature:`, Notes, then a bold
+  attachment count
 - Entries flagged for discussion with a healthcare provider: time in bold red underline
 - Later insertions before existing report content: blue text. An entry appended at the end is not.
 

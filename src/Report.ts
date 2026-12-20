@@ -121,6 +121,34 @@ function weightLabel_(value: string): string {
   return 'Weight: ' + value + ' lbs';
 }
 
+function boldPrefix_(run: GoogleAppsScript.Document.Text, label: string): void {
+  const text = run.getText();
+  const at = text.indexOf(label);
+  if (at < 0) {
+    return;
+  }
+  run.setBold(at, at + label.length - 1, true);
+}
+
+function styleWeightIncidentsLine_(paragraph: GoogleAppsScript.Document.Paragraph): void {
+  const run = paragraph.editAsText();
+  if (!run.getText()) {
+    return;
+  }
+  run.setBold(false);
+  boldPrefix_(run, 'Weight:');
+  boldPrefix_(run, 'Incidents:');
+}
+
+function styleTemperatureLine_(paragraph: GoogleAppsScript.Document.Paragraph): void {
+  const run = paragraph.editAsText();
+  if (!run.getText()) {
+    return;
+  }
+  run.setBold(false);
+  boldPrefix_(run, 'Temperature:');
+}
+
 function attachmentNote_(count: number): string {
   const n = Number(count) || 0;
   if (n <= 0) {
@@ -421,6 +449,7 @@ function writeWeightIncidents_(
     p = appendOrReuseParagraph_(body, text);
   }
   p.editAsText().setForegroundColor(blue ? COLOR_INSERTED : COLOR_DEFAULT);
+  styleWeightIncidentsLine_(p);
   setParagraphSpacing_(p, 0, 2);
 }
 
@@ -484,6 +513,7 @@ function writeEntryRow_(
     const tempPara = bodyCell.getChild(0).asParagraph();
     tempPara.setText('Temperature: ' + formatTemperature_(entry.temperature));
     tempPara.editAsText().setForegroundColor(color);
+    styleTemperatureLine_(tempPara);
     usedFirst = true;
   }
 
