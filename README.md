@@ -52,7 +52,7 @@ with no day headings and no state block.
 - Same line: minimum weight when present, then incident labels; incidents omitted when none
 - Each entry: effective time, optional temperature, Notes, then a bold attachment count
 - Entries flagged for discussion with a healthcare provider: time in bold red underline
-- Later backdated inserts: blue text
+- Later insertions before existing report content: blue text. An entry appended at the end is not.
 
 ## Permissions
 

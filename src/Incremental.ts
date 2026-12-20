@@ -140,7 +140,7 @@ function isWeightIncidentsLine_(text: string): boolean {
 }
 
 function applyOneEntry_(body: GoogleAppsScript.Document.Body, entry: ReportEntry): void {
-  const blue = isBackdated_(body, entry);
+  const blue = isInsertion_(body, entry);
   let days = listVisibleDays_(body);
   let day = findVisibleDay_(days, entry.dateKey);
   const dayIsNew = !day;
@@ -170,7 +170,7 @@ function findVisibleDay_(days: VisibleDay[], dateKey: string): VisibleDay | null
   return null;
 }
 
-function isBackdated_(body: GoogleAppsScript.Document.Body, entry: ReportEntry): boolean {
+function isInsertion_(body: GoogleAppsScript.Document.Body, entry: ReportEntry): boolean {
   const days = listVisibleDays_(body);
   if (!days.length) {
     return false;
@@ -182,18 +182,29 @@ function isBackdated_(body: GoogleAppsScript.Document.Body, entry: ReportEntry):
   if (entry.dateKey > last.dateKey) {
     return false;
   }
-  const minutes = timeMinutes_(formatTimeOnly_(entry.effectiveTime));
-  if (!last.entryTable) {
+
+  const day = findVisibleDay_(days, entry.dateKey);
+  if (!day || day.dateKey !== last.dateKey || !day.entryTable) {
     return false;
   }
-  for (let r = 0; r < last.entryTable.getNumRows(); r++) {
-    const shown = last.entryTable.getRow(r).getCell(0).getText().replace(/^\s+|\s+$/g, '');
-    if (timeMinutes_(shown) > minutes) {
-      return true;
+
+  const table = day.entryTable;
+  const timeText = formatTimeOnly_(entry.effectiveTime);
+  let match = -1;
+  for (let r = 0; r < table.getNumRows(); r++) {
+    const shown = table.getRow(r).getCell(0).getText().replace(/^\s+|\s+$/g, '');
+    if (shown === timeText) {
+      match = r;
     }
   }
-  for (let d = 0; d < days.length - 1; d++) {
-    if (days[d].dateKey > entry.dateKey) {
+  if (match !== -1) {
+    return match !== table.getNumRows() - 1;
+  }
+
+  const minutes = timeMinutes_(timeText);
+  for (let r = 0; r < table.getNumRows(); r++) {
+    const shown = table.getRow(r).getCell(0).getText().replace(/^\s+|\s+$/g, '');
+    if (timeMinutes_(shown) > minutes) {
       return true;
     }
   }
