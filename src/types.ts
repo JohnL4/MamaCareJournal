@@ -24,8 +24,6 @@ interface DayState {
 interface ReportState {
   version: number;
   lastEntryId: number;
-  days: { [dateKey: string]: DayState };
-  entries: ReportEntry[];
 }
 
 type AdlKey = 'adlBathing' | 'adlDressing' | 'adlToileting' | 'adlEating';

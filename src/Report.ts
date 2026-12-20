@@ -1,132 +1,3 @@
-/**
- * Merge newly fetched rows into stored state and classify inserted vs appended.
- */
-function mergeIncomingEntries_(
-  state: ReportState,
-  incoming: ReportEntry[],
-  isFirstBuild: boolean
-): ReportState {
-  const previousEntries = state.entries.slice();
-  const existingById: { [entryId: number]: boolean } = {};
-  const previousDays: { [dateKey: string]: boolean } = {};
-  const previousHeaders: { [dateKey: string]: string } = {};
-  for (let i = 0; i < previousEntries.length; i++) {
-    existingById[previousEntries[i].entryId] = true;
-    previousDays[previousEntries[i].dateKey] = true;
-  }
-  for (const oldDate in previousDays) {
-    if (Object.prototype.hasOwnProperty.call(previousDays, oldDate)) {
-      previousHeaders[oldDate] = dayHeaderSnapshot_(entriesForDate_(previousEntries, oldDate));
-    }
-  }
-
-  const added: ReportEntry[] = [];
-  for (let i = 0; i < incoming.length; i++) {
-    if (!existingById[incoming[i].entryId]) {
-      added.push(incoming[i]);
-      state.entries.push(incoming[i]);
-    }
-  }
-
-  sortEntries_(state.entries);
-
-  if (isFirstBuild) {
-    state.days = {};
-    for (let i = 0; i < state.entries.length; i++) {
-      state.entries[i].inserted = false;
-      state.days[state.entries[i].dateKey] = { inserted: false, headerChanged: false };
-    }
-    state.lastEntryId = maxEntryId_(state.entries);
-    return state;
-  }
-
-  const addedIds: { [entryId: number]: boolean } = {};
-  for (let i = 0; i < added.length; i++) {
-    addedIds[added[i].entryId] = true;
-  }
-
-  const lastExistingDate = lastDateKey_(previousEntries);
-  for (let i = 0; i < state.entries.length; i++) {
-    const entry = state.entries[i];
-    if (addedIds[entry.entryId]) {
-      entry.inserted = sortsBeforeExisting_(entry, previousEntries);
-    }
-  }
-
-  for (let i = 0; i < added.length; i++) {
-    const dateKey = added[i].dateKey;
-    if (!state.days[dateKey]) {
-      state.days[dateKey] = { inserted: false, headerChanged: false };
-    }
-    if (!previousDays[dateKey]) {
-      const appendedDay = !lastExistingDate || dateKey > lastExistingDate;
-      state.days[dateKey].inserted = !appendedDay;
-      state.days[dateKey].headerChanged = !appendedDay;
-    }
-  }
-
-  for (const oldDate in previousDays) {
-    if (!Object.prototype.hasOwnProperty.call(previousDays, oldDate)) {
-      continue;
-    }
-    if (!state.days[oldDate]) {
-      state.days[oldDate] = { inserted: false, headerChanged: false };
-    }
-    const nextHeader = dayHeaderSnapshot_(entriesForDate_(state.entries, oldDate));
-    if (nextHeader !== previousHeaders[oldDate] && dayHasInsertedAddition_(state.entries, oldDate, addedIds)) {
-      state.days[oldDate].headerChanged = true;
-    }
-  }
-
-  state.lastEntryId = Math.max(state.lastEntryId || 0, maxEntryId_(state.entries));
-  return state;
-}
-
-function sortsBeforeExisting_(entry: ReportEntry, previousEntries: ReportEntry[]): boolean {
-  for (let i = 0; i < previousEntries.length; i++) {
-    if (compareEntries_(entry, previousEntries[i]) < 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function dayHasInsertedAddition_(
-  entries: ReportEntry[],
-  dateKey: string,
-  addedIds: { [entryId: number]: boolean }
-): boolean {
-  for (let i = 0; i < entries.length; i++) {
-    if (entries[i].dateKey === dateKey && addedIds[entries[i].entryId] && entries[i].inserted) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function lastDateKey_(entries: ReportEntry[]): string {
-  if (!entries.length) {
-    return '';
-  }
-  let max = entries[0].dateKey;
-  for (let i = 1; i < entries.length; i++) {
-    if (entries[i].dateKey > max) {
-      max = entries[i].dateKey;
-    }
-  }
-  return max;
-}
-
-function entriesForDate_(entries: ReportEntry[], dateKey: string): ReportEntry[] {
-  const out: ReportEntry[] = [];
-  for (let i = 0; i < entries.length; i++) {
-    if (entries[i].dateKey === dateKey) {
-      out.push(entries[i]);
-    }
-  }
-  return out;
-}
-
 function compareEntries_(a: ReportEntry, b: ReportEntry): number {
   if (a.dateKey < b.dateKey) {
     return -1;
@@ -152,14 +23,6 @@ function timeValue_(iso: string): number {
   }
   const d = new Date(iso);
   return isNaN(d.getTime()) ? 0 : d.getTime();
-}
-
-function dayHeaderSnapshot_(entries: ReportEntry[]): string {
-  return JSON.stringify({
-    adl: adlMaxima_(entries),
-    weight: averageWeightText_(entries),
-    incidents: unionIncidents_(entries)
-  });
 }
 
 function adlRank_(label: string): number {
@@ -229,23 +92,33 @@ function unionIncidents_(entries: ReportEntry[]): string[] {
   return out;
 }
 
-function averageWeightText_(entries: ReportEntry[]): string {
-  let sum = 0;
-  let n = 0;
+function minimumWeight_(entries: ReportEntry[]): number | null {
+  let min: number | null = null;
   for (let i = 0; i < entries.length; i++) {
     if (entries[i].weight !== null && entries[i].weight !== undefined) {
-      sum += Number(entries[i].weight);
-      n++;
+      const value = Number(entries[i].weight);
+      if (min === null || value < min) {
+        min = value;
+      }
     }
   }
-  if (!n) {
-    return '';
+  return min;
+}
+
+function formatWeightNumber_(value: number): string {
+  if (Math.abs(value - Math.round(value)) < 1e-9) {
+    return String(Math.round(value));
   }
-  const avg = sum / n;
-  if (Math.abs(avg - Math.round(avg)) < 1e-9) {
-    return String(Math.round(avg));
-  }
-  return avg.toFixed(1);
+  return value.toFixed(1);
+}
+
+function minimumWeightText_(entries: ReportEntry[]): string {
+  const min = minimumWeight_(entries);
+  return min === null ? '' : formatWeightNumber_(min);
+}
+
+function weightLabel_(value: string): string {
+  return 'Weight: ' + value + ' lbs';
 }
 
 function attachmentNote_(count: number): string {
@@ -298,9 +171,9 @@ function formatTemperature_(value: number): string {
 }
 
 /**
- * Rewrite the caregiver-facing report, leaving the body ready for the state block.
+ * Write the caregiver-facing report for a first build.
  */
-function writeVisibleReport_(doc: GoogleAppsScript.Document.Document, state: ReportState): void {
+function writeVisibleReport_(doc: GoogleAppsScript.Document.Document, entries: ReportEntry[]): void {
   const body = doc.getBody();
   body.clear();
 
@@ -317,14 +190,14 @@ function writeVisibleReport_(doc: GoogleAppsScript.Document.Document, state: Rep
   generated.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   setParagraphSpacing_(generated, 0, 6);
 
-  if (!state.entries.length) {
+  if (!entries.length) {
     body.appendParagraph('No entries.');
     return;
   }
 
-  const groups = groupEntries_(state.entries);
+  const groups = groupEntries_(entries);
   for (let g = 0; g < groups.length; g++) {
-    writeDay_(body, groups[g], state.days[groups[g].dateKey] || { inserted: false, headerChanged: false });
+    writeDay_(body, groups[g], { inserted: false, headerChanged: false });
   }
 
   const leftover = trailingEmptyParagraph_(body);
@@ -356,7 +229,7 @@ function writeDay_(
   const headerBlue = dayBlue || !!dayState.headerChanged;
   const dayEntries = group.entries;
   const maxima = adlMaxima_(dayEntries);
-  const weightText = averageWeightText_(dayEntries);
+  const weightText = minimumWeightText_(dayEntries);
   const incidents = unionIncidents_(dayEntries);
 
   const heading = appendOrReuseParagraph_(body, formatDateHeading_(group.dateKey));
@@ -476,7 +349,7 @@ function writeWeightIncidents_(
 ): void {
   const parts: string[] = [];
   if (weightText) {
-    parts.push('Average weight: ' + weightText);
+    parts.push(weightLabel_(weightText));
   }
   if (incidents.length) {
     parts.push('Incidents: ' + incidents.join(', '));

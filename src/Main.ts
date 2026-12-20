@@ -3,10 +3,34 @@
  */
 function buildCareReport(): string {
   const doc = openOrCreateReportDoc_();
-  let state = readReportState(doc) || emptyReportState_();
-  const isFirstBuild = !state.entries.length && !state.lastEntryId;
-  const lastEntryId = isFirstBuild ? null : state.lastEntryId;
-  const records = fetchAirtableRecords(lastEntryId);
+  const stored = readReportState(doc);
+  const hasDays = documentHasDayHeadings_(doc);
+  const isFirstBuild = !stored && !hasDays;
+
+  if (isFirstBuild) {
+    const records = fetchAirtableRecords(null);
+    const entries = entriesFromRecords_(records);
+    sortEntries_(entries);
+    writeVisibleReport_(doc, entries);
+    writeReportState(doc, { version: 2, lastEntryId: maxEntryId_(entries) || maxRecordEntryId_(records) });
+  } else if (!stored && hasDays) {
+    Logger.log('Report has day headings but no state block; skipped to avoid duplicating entries.');
+  } else {
+    const lastEntryId = stored ? stored.lastEntryId : 0;
+    const records = fetchAirtableRecords(lastEntryId);
+    const incoming = entriesFromRecords_(records);
+    sortEntries_(incoming);
+    applyIncomingEntries_(doc, incoming);
+    const nextId = Math.max(lastEntryId, maxEntryId_(incoming), maxRecordEntryId_(records));
+    writeReportState(doc, { version: 2, lastEntryId: nextId });
+  }
+
+  doc.saveAndClose();
+  Logger.log('Report: ' + doc.getUrl());
+  return doc.getUrl();
+}
+
+function entriesFromRecords_(records: AirtableRecord[]): ReportEntry[] {
   const incoming: ReportEntry[] = [];
   for (let i = 0; i < records.length; i++) {
     const entry = normalizeRecord_(records[i]);
@@ -14,13 +38,18 @@ function buildCareReport(): string {
       incoming.push(entry);
     }
   }
+  return incoming;
+}
 
-  state = mergeIncomingEntries_(state, incoming, isFirstBuild);
-  writeVisibleReport_(doc, state);
-  writeReportState(doc, state);
-  doc.saveAndClose();
-  Logger.log('Report: ' + doc.getUrl());
-  return doc.getUrl();
+function maxRecordEntryId_(records: AirtableRecord[]): number {
+  let max = 0;
+  for (let i = 0; i < records.length; i++) {
+    const id = Number((records[i].fields || {})[CONFIG.fields.entryId]) || 0;
+    if (id > max) {
+      max = id;
+    }
+  }
+  return max;
 }
 
 function openOrCreateReportDoc_(): GoogleAppsScript.Document.Document {
