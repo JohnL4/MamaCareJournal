@@ -238,7 +238,7 @@ function writeDay_(
   setParagraphSpacing_(heading, 8, 2);
 
   if (hasAnyAdl_(maxima)) {
-    writeAdlTable_(body, maxima, headerBlue);
+    writeAdlTable_(body, maxima);
   }
 
   const printable: ReportEntry[] = [];
@@ -249,7 +249,7 @@ function writeDay_(
   }
 
   if (weightText || incidents.length) {
-    writeWeightIncidents_(body, weightText, incidents, headerBlue);
+    writeWeightIncidents_(body, weightText, incidents, headerBlue, hasAnyAdl_(maxima));
   } else if (hasAnyAdl_(maxima) && printable.length) {
     const spacer = trailingEmptyParagraph_(body);
     if (spacer) {
@@ -264,10 +264,8 @@ function writeDay_(
 
 function writeAdlTable_(
   body: GoogleAppsScript.Document.Body,
-  maxima: AdlMaxima,
-  blue: boolean
+  maxima: AdlMaxima
 ): void {
-  const color = blue ? COLOR_INSERTED : COLOR_DEFAULT;
   const header: string[] = [];
   const values: string[] = [];
   for (let i = 0; i < CONFIG.adlColumns.length; i++) {
@@ -275,11 +273,62 @@ function writeAdlTable_(
     values.push(maxima[CONFIG.adlColumns[i].key] || '');
   }
   const table = body.appendTable([header, values]);
-  table.setBorderWidth(1);
   applyTableVerticalPadding_(table);
-  styleTableRow_(table.getRow(0), color, true);
-  styleTableRow_(table.getRow(1), color, false);
+  styleAdlTable_(table);
   tightenTableParagraphs_(table);
+}
+
+function styleAdlTable_(table: GoogleAppsScript.Document.Table): void {
+  table.setBorderWidth(ADL_BORDER_WIDTH);
+  table.setBorderColor(COLOR_ADL_BORDER);
+  if (table.getNumRows() < 1) {
+    return;
+  }
+  const header = table.getRow(0);
+  for (let c = 0; c < header.getNumCells(); c++) {
+    const para = header.getCell(c).getChild(0).asParagraph();
+    const text = para.editAsText();
+    if (text.getText()) {
+      text.setBold(true);
+    }
+  }
+  if (table.getNumRows() < 2) {
+    return;
+  }
+  styleAdlValueRow_(table.getRow(1));
+}
+
+function styleAdlValueRow_(row: GoogleAppsScript.Document.TableRow): void {
+  for (let c = 0; c < row.getNumCells(); c++) {
+    const cell = row.getCell(c);
+    const label = cell.getText().replace(/^\s+|\s+$/g, '');
+    if (!label) {
+      continue;
+    }
+    const para = cell.getChild(0).asParagraph();
+    const text = para.editAsText();
+    if (text.getText()) {
+      text.setBold(false);
+    }
+    const background = ADL_BACKGROUNDS[label];
+    if (background) {
+      cell.setBackgroundColor(background);
+    }
+  }
+}
+
+function ensureBlankParagraphAfter_(
+  body: GoogleAppsScript.Document.Body,
+  element: GoogleAppsScript.Document.Element
+): GoogleAppsScript.Document.Paragraph {
+  const index = body.getChildIndex(element) + 1;
+  if (index < body.getNumChildren()) {
+    const next = body.getChild(index);
+    if (next.getType() === DocumentApp.ElementType.PARAGRAPH && isBlankParagraph_(next.asParagraph())) {
+      return next.asParagraph();
+    }
+  }
+  return body.insertParagraph(index, '');
 }
 
 function setParagraphSpacing_(
@@ -345,7 +394,8 @@ function writeWeightIncidents_(
   body: GoogleAppsScript.Document.Body,
   weightText: string,
   incidents: string[],
-  blue: boolean
+  blue: boolean,
+  afterAdl: boolean
 ): void {
   const parts: string[] = [];
   if (weightText) {
@@ -354,9 +404,37 @@ function writeWeightIncidents_(
   if (incidents.length) {
     parts.push('Incidents: ' + incidents.join(', '));
   }
-  const p = appendOrReuseParagraph_(body, parts.join('    '));
+  const text = parts.join('    ');
+  let p: GoogleAppsScript.Document.Paragraph;
+  if (afterAdl) {
+    const table = lastAdlTable_(body);
+    if (table) {
+      ensureBlankParagraphAfter_(body, table);
+    }
+    p = body.appendParagraph(text);
+    const run = p.editAsText();
+    if (run.getText()) {
+      run.setFontSize(11);
+      run.setBold(false);
+    }
+  } else {
+    p = appendOrReuseParagraph_(body, text);
+  }
   p.editAsText().setForegroundColor(blue ? COLOR_INSERTED : COLOR_DEFAULT);
   setParagraphSpacing_(p, 0, 2);
+}
+
+function lastAdlTable_(body: GoogleAppsScript.Document.Body): GoogleAppsScript.Document.Table | null {
+  for (let i = body.getNumChildren() - 1; i >= 0; i--) {
+    const child = body.getChild(i);
+    if (child.getType() === DocumentApp.ElementType.TABLE && isAdlTable_(child.asTable())) {
+      return child.asTable();
+    }
+    if (child.getType() === DocumentApp.ElementType.PARAGRAPH && child.asParagraph().getText()) {
+      return null;
+    }
+  }
+  return null;
 }
 
 function writeDayEntries_(

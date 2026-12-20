@@ -90,6 +90,14 @@ const STATE_END = '<<<END_CARELOG_STATE>>>';
 const COLOR_INSERTED = '#0000FF';
 const COLOR_FLAG = '#FF0000';
 const COLOR_DEFAULT = '#000000';
+const COLOR_ADL_BORDER = '#808080';
+const ADL_BORDER_WIDTH = 0.5;
+const ADL_BACKGROUNDS: { [label: string]: string } = {
+  Independent: '#E8F2FA',
+  'Prompted or Set Up': '#F6E7A8',
+  'Hands-on Assistance': '#EDB56F',
+  Unable: '#E08A8A'
+};
 
 function scriptProp_(name: string): string | null {
   return PropertiesService.getScriptProperties().getProperty(name);

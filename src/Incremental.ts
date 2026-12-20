@@ -241,13 +241,14 @@ function insertNewDay_(
       values.push(maxima[CONFIG.adlColumns[i].key] || '');
     }
     const table = body.insertTable(index, [header, values]);
-    table.setBorderWidth(1);
     applyTableVerticalPadding_(table);
-    const color = blue ? COLOR_INSERTED : COLOR_DEFAULT;
-    styleTableRow_(table.getRow(0), color, true);
-    styleTableRow_(table.getRow(1), color, false);
+    styleAdlTable_(table);
     tightenTableParagraphs_(table);
-    index++;
+    index = body.getChildIndex(table) + 1;
+    if (minimumWeightText_([entry]) || unionIncidents_([entry]).length) {
+      ensureBlankParagraphAfter_(body, table);
+      index = body.getChildIndex(table) + 2;
+    }
   }
 
   const weightText = minimumWeightText_([entry]);
@@ -260,7 +261,9 @@ function insertNewDay_(
     if (incidents.length) {
       parts.push('Incidents: ' + incidents.join(', '));
     }
-    const p = body.insertParagraph(index, parts.join('    '));
+    const p = index < body.getNumChildren()
+      ? body.insertParagraph(index, parts.join('    '))
+      : body.appendParagraph(parts.join('    '));
     p.editAsText().setForegroundColor(blue ? COLOR_INSERTED : COLOR_DEFAULT);
     setParagraphSpacing_(p, 0, 2);
   }
@@ -277,16 +280,14 @@ function updateDayHeader_(
     return;
   }
   const color = blue ? COLOR_INSERTED : COLOR_DEFAULT;
-  updateAdlHeader_(body, day, entry, color, blue);
+  updateAdlHeader_(body, day, entry);
   updateWeightIncidents_(body, day, entry, color, blue);
 }
 
 function updateAdlHeader_(
   body: GoogleAppsScript.Document.Body,
   day: VisibleDay,
-  entry: ReportEntry,
-  color: string,
-  blue: boolean
+  entry: ReportEntry
 ): void {
   const keys: AdlKey[] = ['adlBathing', 'adlDressing', 'adlToileting', 'adlEating'];
   let incomingAny = false;
@@ -308,12 +309,13 @@ function updateAdlHeader_(
       values.push(maxima[CONFIG.adlColumns[i].key] || '');
     }
     const table = body.insertTable(day.headingIndex + 1, [header, values]);
-    table.setBorderWidth(1);
     applyTableVerticalPadding_(table);
-    styleTableRow_(table.getRow(0), color, true);
-    styleTableRow_(table.getRow(1), color, false);
+    styleAdlTable_(table);
     tightenTableParagraphs_(table);
     day.adlTable = table;
+    if (day.summary) {
+      ensureBlankParagraphAfter_(body, table);
+    }
     return;
   }
 
@@ -335,9 +337,8 @@ function updateAdlHeader_(
       changed = true;
     }
   }
-  if (changed && blue) {
-    styleTableRow_(table.getRow(0), COLOR_INSERTED, true);
-    styleTableRow_(valueRow, COLOR_INSERTED, false);
+  if (changed) {
+    styleAdlTable_(table);
   }
 }
 
@@ -395,18 +396,12 @@ function updateWeightIncidents_(
 
   let index = day.headingIndex + 1;
   if (day.adlTable) {
-    index = body.getChildIndex(day.adlTable) + 1;
-    const next = index < body.getNumChildren() ? body.getChild(index) : null;
-    if (next && next.getType() === DocumentApp.ElementType.PARAGRAPH && isBlankParagraph_(next.asParagraph())) {
-      next.asParagraph().setText(text);
-      next.asParagraph().editAsText().setForegroundColor(color);
-      next.asParagraph().editAsText().setFontSize(11);
-      setParagraphSpacing_(next.asParagraph(), 0, 2);
-      day.summary = next.asParagraph();
-      return;
-    }
+    const blank = ensureBlankParagraphAfter_(body, day.adlTable);
+    index = body.getChildIndex(blank) + 1;
   }
-  const p = body.insertParagraph(index, text);
+  const p = index < body.getNumChildren()
+    ? body.insertParagraph(index, text)
+    : body.appendParagraph(text);
   p.editAsText().setForegroundColor(color);
   setParagraphSpacing_(p, 0, 2);
   day.summary = p;

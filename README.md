@@ -46,6 +46,9 @@ with no day headings and no state block.
 
 - Days grouped by `EffectiveDateOfIncident`, oldest first
 - Day header: ADL maxima in a four-column table when any ADL value exists
+- ADL value cells use a background for Independent, Prompted or Set Up, Hands-on Assistance,
+  and Unable. Empty ADL cells stay unfilled. ADL table text stays at the default color.
+- A blank line separates the ADL table from the Weight/Incidents line when both are present.
 - Same line: minimum weight when present, then incident labels; incidents omitted when none
 - Each entry: effective time, optional temperature, Notes, then a bold attachment count
 - Entries flagged for discussion with a healthcare provider: time in bold red underline
