@@ -59,7 +59,8 @@ Keep `.clasp.json` out of commits if it contains your script id and you do not w
 - `src/types.ts` — shared report and Airtable shapes
 - `src/Config.ts` — base, view, field names, ADL and incident label order
 - `src/Airtable.ts` — paginated fetch and record normalization
-- `src/State.ts` — Doc state block with `lastEntryId` and inserted flags
+- `src/State.ts` — Doc state block with `lastEntryId`, inserted flags, and a warning for human editors not to
+  delete the block
 - `src/Report.ts` — merge, aggregates, Doc layout
 - `src/Main.ts` — `buildCareReport` and `installDailyTrigger`
 - `apps-script/appsscript.json` — Apps Script manifest copied into `dist/` by the build

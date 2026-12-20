@@ -9,10 +9,13 @@ function readReportState(doc: GoogleAppsScript.Document.Document): ReportState |
   if (start === -1 || end === -1 || end <= start) {
     return null;
   }
-  const json = text.substring(start + STATE_BEGIN.length, end).replace(/^\s+|\s+$/g, '');
-  if (!json) {
+  const block = text.substring(start + STATE_BEGIN.length, end);
+  const jsonStart = block.indexOf('{');
+  const jsonEnd = block.lastIndexOf('}');
+  if (jsonStart === -1 || jsonEnd === -1 || jsonEnd < jsonStart) {
     return null;
   }
+  const json = block.substring(jsonStart, jsonEnd + 1);
   const parsed = JSON.parse(json) as { lastEntryId?: number; entries?: ReportEntry[] };
   if (!parsed || typeof parsed !== 'object') {
     return null;
@@ -35,6 +38,10 @@ function writeReportState(doc: GoogleAppsScript.Document.Document, state: Report
   body.appendPageBreak();
   const marker = body.appendParagraph(STATE_BEGIN);
   marker.editAsText().setFontSize(8).setForegroundColor('#999999');
+  const warning = body.appendParagraph(
+    'DO NOT DELETE this section. The daily update uses it to track which CareLog entries are already in this document.'
+  );
+  warning.editAsText().setFontSize(8).setForegroundColor('#999999');
   const payload = body.appendParagraph(JSON.stringify({
     version: 2,
     lastEntryId: Number(state.lastEntryId) || 0
