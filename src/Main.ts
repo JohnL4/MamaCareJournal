@@ -28,10 +28,7 @@ function openOrCreateReportDoc_(): GoogleAppsScript.Document.Document {
   if (id) {
     return DocumentApp.openById(id);
   }
-  const doc = DocumentApp.create(
-    CONFIG.reportTitle + ' — ' +
-    Utilities.formatDate(new Date(), CONFIG.timeZone, 'yyyy-MM-dd HH:mm')
-  );
+  const doc = DocumentApp.create(CONFIG.reportTitle);
   setScriptProp_('REPORT_DOC_ID', doc.getId());
   Logger.log('Created Doc ID: ' + doc.getId());
   return doc;
@@ -47,5 +44,11 @@ function installDailyTrigger(): void {
       ScriptApp.deleteTrigger(triggers[i]);
     }
   }
-  ScriptApp.newTrigger('buildCareReport').timeBased().everyDays(1).atHour(6).create();
+  ScriptApp.newTrigger('buildCareReport')
+    .timeBased()
+    .everyDays(1)
+    .atHour(12)
+    .nearMinute(15)
+    .inTimezone('America/New_York')
+    .create();
 }

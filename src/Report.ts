@@ -256,6 +256,23 @@ function attachmentNote_(count: number): string {
   return n === 1 ? '1 Attachment' : n + ' Attachments';
 }
 
+function notesText_(notes: string): string {
+  return String(notes || '').replace(/^\s+|\s+$/g, '');
+}
+
+function entryHasPrintableData_(entry: ReportEntry): boolean {
+  if (entry.flagForDoctor) {
+    return true;
+  }
+  if (entry.temperature !== null && entry.temperature !== undefined) {
+    return true;
+  }
+  if (notesText_(entry.notes)) {
+    return true;
+  }
+  return (Number(entry.attachmentCount) || 0) > 0;
+}
+
 function formatTimeOnly_(iso: string): string {
   if (!iso) {
     return '';
@@ -289,12 +306,16 @@ function writeVisibleReport_(doc: GoogleAppsScript.Document.Document, state: Rep
 
   const title = body.getChild(0).asParagraph();
   title.setText(CONFIG.reportTitle);
-  title.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+  title.setHeading(DocumentApp.ParagraphHeading.TITLE);
+  title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  setParagraphSpacing_(title, 0, 0);
 
   const generated = body.appendParagraph(
     'Generated ' + Utilities.formatDate(new Date(), CONFIG.timeZone, 'MMM d, yyyy h:mm a')
   );
   generated.editAsText().setItalic(true);
+  generated.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  setParagraphSpacing_(generated, 0, 6);
 
   if (!state.entries.length) {
     body.appendParagraph('No entries.');
@@ -304,6 +325,11 @@ function writeVisibleReport_(doc: GoogleAppsScript.Document.Document, state: Rep
   const groups = groupEntries_(state.entries);
   for (let g = 0; g < groups.length; g++) {
     writeDay_(body, groups[g], state.days[groups[g].dateKey] || { inserted: false, headerChanged: false });
+  }
+
+  const leftover = trailingEmptyParagraph_(body);
+  if (leftover) {
+    collapseEmptyParagraph_(leftover);
   }
 }
 
@@ -333,20 +359,33 @@ function writeDay_(
   const weightText = averageWeightText_(dayEntries);
   const incidents = unionIncidents_(dayEntries);
 
-  const heading = body.appendParagraph(formatDateHeading_(group.dateKey));
+  const heading = appendOrReuseParagraph_(body, formatDateHeading_(group.dateKey));
   heading.setHeading(DocumentApp.ParagraphHeading.HEADING2);
   heading.editAsText().setForegroundColor(dayBlue ? COLOR_INSERTED : COLOR_DEFAULT);
+  setParagraphSpacing_(heading, 8, 2);
 
   if (hasAnyAdl_(maxima)) {
     writeAdlTable_(body, maxima, headerBlue);
   }
 
-  if (weightText || incidents.length) {
-    writeWeightIncidents_(body, weightText, incidents, headerBlue);
+  const printable: ReportEntry[] = [];
+  for (let i = 0; i < dayEntries.length; i++) {
+    if (entryHasPrintableData_(dayEntries[i])) {
+      printable.push(dayEntries[i]);
+    }
   }
 
-  for (let i = 0; i < dayEntries.length; i++) {
-    writeEntry_(body, dayEntries[i], dayBlue || !!dayEntries[i].inserted);
+  if (weightText || incidents.length) {
+    writeWeightIncidents_(body, weightText, incidents, headerBlue);
+  } else if (hasAnyAdl_(maxima) && printable.length) {
+    const spacer = trailingEmptyParagraph_(body);
+    if (spacer) {
+      collapseEmptyParagraph_(spacer);
+    }
+  }
+
+  if (printable.length) {
+    writeDayEntries_(body, printable, dayBlue);
   }
 }
 
@@ -364,8 +403,54 @@ function writeAdlTable_(
   }
   const table = body.appendTable([header, values]);
   table.setBorderWidth(1);
+  applyTableVerticalPadding_(table);
   styleTableRow_(table.getRow(0), color, true);
   styleTableRow_(table.getRow(1), color, false);
+  tightenTableParagraphs_(table);
+}
+
+function setParagraphSpacing_(
+  paragraph: GoogleAppsScript.Document.Paragraph | GoogleAppsScript.Document.ListItem,
+  before: number,
+  after: number
+): void {
+  paragraph.setSpacingBefore(before);
+  paragraph.setSpacingAfter(after);
+}
+
+function tightenTableParagraphs_(table: GoogleAppsScript.Document.Table): void {
+  for (let r = 0; r < table.getNumRows(); r++) {
+    const row = table.getRow(r);
+    for (let c = 0; c < row.getNumCells(); c++) {
+      const cell = row.getCell(c);
+      for (let i = 0; i < cell.getNumChildren(); i++) {
+        const child = cell.getChild(i);
+        if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
+          const para = child.asParagraph();
+          const heading = para.getHeading();
+          if (
+            heading !== DocumentApp.ParagraphHeading.HEADING4 &&
+            heading !== DocumentApp.ParagraphHeading.HEADING5 &&
+            heading !== DocumentApp.ParagraphHeading.HEADING6
+          ) {
+            setParagraphSpacing_(para, 0, 0);
+          }
+        }
+      }
+    }
+  }
+}
+
+function applyTableVerticalPadding_(table: GoogleAppsScript.Document.Table): void {
+  const pad = 5.5;
+  for (let r = 0; r < table.getNumRows(); r++) {
+    const row = table.getRow(r);
+    for (let c = 0; c < row.getNumCells(); c++) {
+      const cell = row.getCell(c);
+      cell.setPaddingTop(pad);
+      cell.setPaddingBottom(pad);
+    }
+  }
 }
 
 function styleTableRow_(
@@ -396,21 +481,37 @@ function writeWeightIncidents_(
   if (incidents.length) {
     parts.push('Incidents: ' + incidents.join(', '));
   }
-  const p = body.appendParagraph(parts.join('    '));
+  const p = appendOrReuseParagraph_(body, parts.join('    '));
   p.editAsText().setForegroundColor(blue ? COLOR_INSERTED : COLOR_DEFAULT);
+  setParagraphSpacing_(p, 0, 2);
 }
 
-function writeEntry_(
+function writeDayEntries_(
   body: GoogleAppsScript.Document.Body,
+  entries: ReportEntry[],
+  dayBlue: boolean
+): void {
+  const rows: string[][] = [];
+  for (let i = 0; i < entries.length; i++) {
+    rows.push(['', '']);
+  }
+  const table = body.appendTable(rows);
+  table.setBorderWidth(0);
+  table.setColumnWidth(0, 78);
+  for (let i = 0; i < entries.length; i++) {
+    writeEntryRow_(table.getRow(i), entries[i], dayBlue || !!entries[i].inserted);
+  }
+  applyTableVerticalPadding_(table);
+  tightenTableParagraphs_(table);
+}
+
+function writeEntryRow_(
+  row: GoogleAppsScript.Document.TableRow,
   entry: ReportEntry,
   blue: boolean
 ): void {
-  const table = body.appendTable([['', '']]);
-  table.setBorderWidth(0);
-  table.setColumnWidth(0, 78);
-
-  const timeCell = table.getRow(0).getCell(0);
-  const bodyCell = table.getRow(0).getCell(1);
+  const timeCell = row.getCell(0);
+  const bodyCell = row.getCell(1);
   const timeText = formatTimeOnly_(entry.effectiveTime);
   const timePara = timeCell.getChild(0).asParagraph();
   timePara.setText(timeText);
@@ -435,20 +536,88 @@ function writeEntry_(
     usedFirst = true;
   }
 
-  if (entry.notes) {
-    writeNotesIntoCell_(bodyCell, entry.notes, color, usedFirst);
-  } else if (!usedFirst) {
-    bodyCell.getChild(0).asParagraph().clear();
+  const notes = notesText_(entry.notes);
+  if (notes) {
+    writeNotesIntoCell_(bodyCell, notes, color, usedFirst);
   }
 
   const note = attachmentNote_(entry.attachmentCount);
   if (note) {
-    const attachPara = bodyCell.appendParagraph(note);
+    let attachPara: GoogleAppsScript.Document.Paragraph;
+    if (!usedFirst && !notes) {
+      attachPara = bodyCell.getChild(0).asParagraph();
+      attachPara.setText(note);
+    } else {
+      attachPara = bodyCell.appendParagraph(note);
+    }
     attachPara.editAsText().setBold(true);
     attachPara.editAsText().setForegroundColor(color);
+  } else if (!usedFirst && !notes) {
+    bodyCell.getChild(0).asParagraph().clear();
   }
+}
 
-  body.appendParagraph('');
+function trailingEmptyParagraph_(
+  body: GoogleAppsScript.Document.Body
+): GoogleAppsScript.Document.Paragraph | null {
+  const n = body.getNumChildren();
+  if (!n) {
+    return null;
+  }
+  const last = body.getChild(n - 1);
+  if (last.getType() !== DocumentApp.ElementType.PARAGRAPH) {
+    return null;
+  }
+  const para = last.asParagraph();
+  return para.getText() ? null : para;
+}
+
+function appendOrReuseParagraph_(
+  body: GoogleAppsScript.Document.Body,
+  text: string
+): GoogleAppsScript.Document.Paragraph {
+  const empty = trailingEmptyParagraph_(body);
+  const paragraph = empty || body.appendParagraph('');
+  paragraph.clear();
+  paragraph.setText(text);
+  paragraph.setHeading(DocumentApp.ParagraphHeading.NORMAL);
+  const run = paragraph.editAsText();
+  if (run.getText()) {
+    run.setFontSize(11);
+    run.setBold(false);
+    run.setItalic(false);
+    run.setUnderline(false);
+    run.setForegroundColor(COLOR_DEFAULT);
+  }
+  return paragraph;
+}
+
+function collapseEmptyParagraph_(paragraph: GoogleAppsScript.Document.Paragraph): void {
+  paragraph.clear();
+  paragraph.appendText('\u00a0');
+  paragraph.editAsText().setFontSize(1);
+  setParagraphSpacing_(paragraph, 0, 0);
+  paragraph.setLineSpacing(1);
+}
+
+const COLOR_LINK = '#1155cc';
+const COLOR_CODE_BG = '#f1f3f4';
+const COLOR_QUOTE_BAR = '#dadce0';
+
+interface NoteBlock {
+  type: string;
+  text: string;
+  level: number;
+  checked: boolean;
+}
+
+interface NoteSpan {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
+  code: boolean;
+  link: string;
 }
 
 function writeNotesIntoCell_(
@@ -457,80 +626,348 @@ function writeNotesIntoCell_(
   color: string,
   usedFirst: boolean
 ): void {
-  const lines = String(notes || '').split(/\n/);
-  for (let i = 0; i < lines.length; i++) {
-    let para: GoogleAppsScript.Document.Paragraph;
-    if (!usedFirst && i === 0) {
-      para = cell.getChild(0).asParagraph();
-      para.clear();
-    } else {
-      para = cell.appendParagraph('');
+  const blocks = parseNoteBlocks_(notes);
+  let first = !usedFirst;
+  let lastList: GoogleAppsScript.Document.ListItem | null = null;
+  let lastListType = '';
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (block.type === 'quote') {
+      writeQuoteBlock_(cell, block.text, color);
+      dropUnusedFirstParagraph_(cell, usedFirst);
+      first = false;
+      lastList = null;
+      lastListType = '';
+      continue;
     }
-    applyInlineMarkdown_(para, lines[i], color);
+
+    if (block.type === 'bullet' || block.type === 'number') {
+      const item = cell.appendListItem('');
+      item.setGlyphType(
+        block.type === 'number' ? DocumentApp.GlyphType.NUMBER : DocumentApp.GlyphType.BULLET
+      );
+      if (lastList && lastListType === block.type) {
+        item.setListId(lastList);
+      }
+      applyNoteSpans_(item, parseInline_(block.text), color, 0);
+      dropUnusedFirstParagraph_(cell, usedFirst);
+      first = false;
+      lastList = item;
+      lastListType = block.type;
+      continue;
+    }
+
+    lastList = null;
+    lastListType = '';
+    const para = takeNoteParagraph_(cell, first);
+    first = false;
+
+    if (block.type === 'blank') {
+      para.clear();
+      setParagraphSpacing_(para, 0, 0);
+      continue;
+    }
+    if (block.type === 'code') {
+      writeCodeBlock_(cell, para, block.text, color);
+      continue;
+    }
+    if (block.type === 'heading') {
+      applyNoteSpans_(para, parseInline_(block.text), color, block.level);
+      continue;
+    }
+    if (block.type === 'check') {
+      applyNoteSpans_(para, parseInline_((block.checked ? '\u2611 ' : '\u2610 ') + block.text), color, 0);
+      continue;
+    }
+    applyNoteSpans_(para, parseInline_(block.text), color, 0);
   }
 }
 
-/**
- * Apply **bold**, *italic*, and _italic_ to a paragraph.
- */
-function applyInlineMarkdown_(
-  paragraph: GoogleAppsScript.Document.Paragraph,
+function takeNoteParagraph_(
+  cell: GoogleAppsScript.Document.TableCell,
+  first: boolean
+): GoogleAppsScript.Document.Paragraph {
+  if (first && cell.getNumChildren() && cell.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH) {
+    const para = cell.getChild(0).asParagraph();
+    para.clear();
+    return para;
+  }
+  return cell.appendParagraph('');
+}
+
+function dropUnusedFirstParagraph_(cell: GoogleAppsScript.Document.TableCell, usedFirst: boolean): void {
+  if (usedFirst || cell.getNumChildren() < 2) {
+    return;
+  }
+  const first = cell.getChild(0);
+  if (first.getType() === DocumentApp.ElementType.PARAGRAPH && !first.asParagraph().getText()) {
+    cell.removeChild(first);
+  }
+}
+
+function writeQuoteBlock_(cell: GoogleAppsScript.Document.TableCell, text: string, color: string): void {
+  const table = cell.appendTable([['']]);
+  table.setBorderWidth(1);
+  table.setBorderColor(COLOR_QUOTE_BAR);
+  const quoteCell = table.getRow(0).getCell(0);
+  quoteCell.setPaddingTop(2);
+  quoteCell.setPaddingBottom(2);
+  const para = quoteCell.getChild(0).asParagraph();
+  applyNoteSpans_(para, parseInline_(text), color, 0);
+  para.setIndentStart(6);
+}
+
+function writeCodeBlock_(
+  cell: GoogleAppsScript.Document.TableCell,
+  firstPara: GoogleAppsScript.Document.Paragraph,
   text: string,
   color: string
 ): void {
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_)/g;
-  let last = 0;
-  let match: RegExpExecArray | null;
-  paragraph.clear();
-
-  while ((match = re.exec(text)) !== null) {
-    if (match.index > last) {
-      paragraph.appendText(text.substring(last, match.index));
+  const lines = String(text || '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const para = i === 0 ? firstPara : cell.appendParagraph('');
+    para.clear();
+    if (lines[i]) {
+      para.appendText(lines[i]);
+      const run = para.editAsText();
+      run.setFontFamily('Courier New');
+      run.setForegroundColor(color);
+      run.setBackgroundColor(COLOR_CODE_BG);
     }
-    const token = match[0];
-    if (token.indexOf('**') === 0) {
-      paragraph.appendText(token.substring(2, token.length - 2));
+    setParagraphSpacing_(para, 0, 0);
+  }
+}
+
+function parseNoteBlocks_(notes: string): NoteBlock[] {
+  let text = String(notes || '').replace(/\r\n/g, '\n');
+  if (text.charAt(text.length - 1) === '\n') {
+    text = text.substring(0, text.length - 1);
+  }
+  const lines = text.split('\n');
+  const blocks: NoteBlock[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.indexOf('```') === 0) {
+      i++;
+      const codeLines: string[] = [];
+      while (i < lines.length && lines[i].indexOf('```') !== 0) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) {
+        i++;
+      }
+      blocks.push({ type: 'code', text: codeLines.join('\n'), level: 0, checked: false });
+      continue;
+    }
+    const heading = /^(#{1,3}) (.*)$/.exec(line);
+    if (heading) {
+      blocks.push({ type: 'heading', text: heading[2], level: heading[1].length, checked: false });
+      i++;
+      continue;
+    }
+    const quote = /^> ?(.*)$/.exec(line);
+    if (quote) {
+      blocks.push({ type: 'quote', text: quote[1], level: 0, checked: false });
+      i++;
+      continue;
+    }
+    const check = /^\[([ xX])\] (.*)$/.exec(line);
+    if (check) {
+      blocks.push({
+        type: 'check',
+        text: check[2],
+        level: 0,
+        checked: check[1].toLowerCase() === 'x'
+      });
+      i++;
+      continue;
+    }
+    const bullet = /^[-*] (.*)$/.exec(line);
+    if (bullet) {
+      blocks.push({ type: 'bullet', text: bullet[1], level: 0, checked: false });
+      i++;
+      continue;
+    }
+    const numbered = /^\d+\. (.*)$/.exec(line);
+    if (numbered) {
+      blocks.push({ type: 'number', text: numbered[1], level: 0, checked: false });
+      i++;
+      continue;
+    }
+    if (!line) {
+      blocks.push({ type: 'blank', text: '', level: 0, checked: false });
     } else {
-      paragraph.appendText(token.substring(1, token.length - 1));
+      blocks.push({ type: 'para', text: line, level: 0, checked: false });
     }
-    last = match.index + token.length;
+    i++;
   }
-  if (last < text.length) {
-    paragraph.appendText(text.substring(last));
+  return blocks;
+}
+
+function parseInline_(text: string): NoteSpan[] {
+  const spans: NoteSpan[] = [];
+  let i = 0;
+  let bold = false;
+  let italic = false;
+  let strike = false;
+  let buf = '';
+
+  function flush_(): void {
+    if (!buf) {
+      return;
+    }
+    spans.push({
+      text: buf,
+      bold: bold,
+      italic: italic,
+      strike: strike,
+      code: false,
+      link: ''
+    });
+    buf = '';
   }
 
-  const full = paragraph.editAsText();
+  while (i < text.length) {
+    const ch = text.charAt(i);
+    if (ch === '\\' && i + 1 < text.length) {
+      buf += text.charAt(i + 1);
+      i += 2;
+      continue;
+    }
+    if (ch === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end !== -1) {
+        flush_();
+        spans.push({
+          text: text.substring(i + 1, end),
+          bold: false,
+          italic: false,
+          strike: false,
+          code: true,
+          link: ''
+        });
+        i = end + 1;
+        continue;
+      }
+    }
+    if (ch === '[') {
+      const close = text.indexOf(']', i + 1);
+      if (close !== -1 && text.charAt(close + 1) === '(') {
+        const endUrl = text.indexOf(')', close + 2);
+        if (endUrl !== -1) {
+          flush_();
+          spans.push({
+            text: text.substring(i + 1, close),
+            bold: bold,
+            italic: italic,
+            strike: strike,
+            code: false,
+            link: text.substring(close + 2, endUrl)
+          });
+          i = endUrl + 1;
+          continue;
+        }
+      }
+    }
+    if (text.substr(i, 2) === '~~') {
+      flush_();
+      strike = !strike;
+      i += 2;
+      continue;
+    }
+    if (text.substr(i, 2) === '**' || text.substr(i, 2) === '__') {
+      flush_();
+      bold = !bold;
+      i += 2;
+      continue;
+    }
+    if (ch === '*' || ch === '_') {
+      flush_();
+      italic = !italic;
+      i += 1;
+      continue;
+    }
+    buf += ch;
+    i++;
+  }
+  flush_();
+  return spans;
+}
+
+function applyNoteSpans_(
+  element: GoogleAppsScript.Document.Paragraph | GoogleAppsScript.Document.ListItem,
+  spans: NoteSpan[],
+  color: string,
+  headingLevel: number
+): void {
+  element.clear();
+  for (let i = 0; i < spans.length; i++) {
+    if (spans[i].text) {
+      element.appendText(spans[i].text);
+    }
+  }
+  if (headingLevel === 1) {
+    element.setHeading(DocumentApp.ParagraphHeading.HEADING4);
+  } else if (headingLevel === 2) {
+    element.setHeading(DocumentApp.ParagraphHeading.HEADING5);
+  } else if (headingLevel === 3) {
+    element.setHeading(DocumentApp.ParagraphHeading.HEADING6);
+  } else {
+    element.setHeading(DocumentApp.ParagraphHeading.NORMAL);
+  }
+
+  const full = element.editAsText();
   if (!full.getText()) {
+    setParagraphSpacing_(element, 0, 0);
     return;
   }
   full.setForegroundColor(color);
-  full.setBold(false);
+  full.setBold(headingLevel > 0);
   full.setItalic(false);
+  full.setUnderline(false);
+  full.setStrikethrough(false);
+  if (headingLevel === 1) {
+    full.setFontSize(13);
+    setParagraphSpacing_(element, 4, 2);
+  } else if (headingLevel === 2) {
+    full.setFontSize(12);
+    setParagraphSpacing_(element, 4, 2);
+  } else if (headingLevel === 3) {
+    full.setFontSize(11);
+    setParagraphSpacing_(element, 4, 2);
+  } else {
+    full.setFontSize(11);
+    setParagraphSpacing_(element, 0, 0);
+  }
 
-  last = 0;
-  re.lastIndex = 0;
-  let cursor = 0;
-  while ((match = re.exec(text)) !== null) {
-    cursor += text.substring(last, match.index).length;
-    let inner: string;
-    let start: number;
-    let end: number;
-    if (match[0].indexOf('**') === 0) {
-      inner = match[0].substring(2, match[0].length - 2);
-      start = cursor;
-      end = cursor + inner.length - 1;
-      if (inner.length) {
-        full.setBold(start, end, true);
-      }
-    } else {
-      inner = match[0].substring(1, match[0].length - 1);
-      start = cursor;
-      end = cursor + inner.length - 1;
-      if (inner.length) {
-        full.setItalic(start, end, true);
-      }
+  let offset = 0;
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i];
+    const start = offset;
+    const end = offset + span.text.length - 1;
+    offset += span.text.length;
+    if (!span.text.length) {
+      continue;
     }
-    cursor += inner.length;
-    last = match.index + match[0].length;
+    if (span.code) {
+      full.setFontFamily(start, end, 'Courier New');
+    }
+    if (span.bold || headingLevel > 0) {
+      full.setBold(start, end, true);
+    }
+    if (span.italic) {
+      full.setItalic(start, end, true);
+    }
+    if (span.strike) {
+      full.setStrikethrough(start, end, true);
+    }
+    if (span.link) {
+      full.setLinkUrl(start, end, span.link);
+      full.setUnderline(start, end, true);
+      full.setForegroundColor(start, end, color === COLOR_INSERTED ? COLOR_INSERTED : COLOR_LINK);
+    }
   }
 }
