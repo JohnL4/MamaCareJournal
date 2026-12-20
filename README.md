@@ -32,6 +32,9 @@ Run behavior is in `src/Main.ts`:
   and the state block.
 - No new rows: leave the Doc unchanged, including the generated-at line and the state block.
 - Day headings present and state block missing: skip, so existing entries are not duplicated.
+- After the daily trigger writes new CareLog rows, email the Doc owner and the account the
+  script runs as. One email is sent when those addresses match. Sharees are not emailed. An
+  editor run updates the Doc and does not send. A mail failure does not undo the Doc update.
 
 The state block is described in `src/State.ts`. It stores `lastEntryId` and a warning for editors
 not to delete it.
@@ -64,8 +67,10 @@ the base.
 
 The minimum set is `oauthScopes` in `apps-script/appsscript.json`. Grant every scope in that list
 when `buildCareReport` or `installDailyTrigger` asks. `buildCareReport` needs Documents, per-file
-Drive, and external requests. `script.scriptapp` is for `installDailyTrigger` and unattended daily
-runs. The manifest does not request access to every Drive file.
+Drive, external requests, send-mail, and the script account email. `script.scriptapp` is for
+`installDailyTrigger` and unattended daily runs. The manifest does not request access to every
+Drive file. After a scope change, run `buildCareReport` once and grant the new scopes before the
+daily trigger runs again.
 
 ### clasp
 
@@ -126,5 +131,5 @@ project dependency.
 - `src/State.ts` — state block with `lastEntryId` and the deletion warning
 - `src/Report.ts` — first-build layout, sorting, and shared formatting
 - `src/Incremental.ts` — insert new rows into an existing report
-- `src/Main.ts` — `buildCareReport` and `installDailyTrigger`
+- `src/Main.ts` — `buildCareReport`, owner notification, and `installDailyTrigger`
 - `apps-script/appsscript.json` — manifest and OAuth scopes, copied into `dist/`
