@@ -19,10 +19,14 @@ function buildCareReport(): string {
     const lastEntryId = stored ? stored.lastEntryId : 0;
     const records = fetchAirtableRecords(lastEntryId);
     const incoming = entriesFromRecords_(records);
-    sortEntries_(incoming);
-    applyIncomingEntries_(doc, incoming);
-    const nextId = Math.max(lastEntryId, maxEntryId_(incoming), maxRecordEntryId_(records));
-    writeReportState(doc, { version: 2, lastEntryId: nextId });
+    if (incoming.length > 0) {
+      sortEntries_(incoming);
+      applyIncomingEntries_(doc, incoming);
+      const nextId = Math.max(lastEntryId, maxEntryId_(incoming), maxRecordEntryId_(records));
+      writeReportState(doc, { version: 2, lastEntryId: nextId });
+    } else {
+      Logger.log('No new CareLog entries; document left unchanged.');
+    }
   }
 
   doc.saveAndClose();
