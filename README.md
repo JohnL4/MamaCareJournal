@@ -21,8 +21,8 @@ flowchart LR
   tsc --> distJs[dist JavaScript]
   distJs --> claspPush[clasp push]
   claspPush --> gas[Apps Script project]
-  gas --> airtable[Airtable CareLog]
-  gas --> doc[Shared Google Doc]
+  airtable[Airtable CareLog] --> gas
+  gas <--> doc[Shared Google Doc]
 ```
 
 Run behavior is in `src/Main.ts`:
