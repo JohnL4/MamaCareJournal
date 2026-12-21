@@ -368,6 +368,35 @@ function setParagraphSpacing_(
   paragraph.setSpacingAfter(after);
 }
 
+const ENTRY_TIME_COLUMN_WIDTH = 65;
+
+function normalFontSize_(body: GoogleAppsScript.Document.Body): number {
+  const attrs = body.getHeadingAttributes(DocumentApp.ParagraphHeading.NORMAL);
+  const size = attrs ? attrs[DocumentApp.Attribute.FONT_SIZE] : null;
+  return typeof size === 'number' && size > 0 ? size : 11;
+}
+
+function bodyFromElement_(element: GoogleAppsScript.Document.Element): GoogleAppsScript.Document.Body {
+  let current: GoogleAppsScript.Document.ContainerElement | null = element.getParent();
+  while (current && current.getType() !== DocumentApp.ElementType.BODY_SECTION) {
+    current = current.getParent();
+  }
+  if (!current) {
+    throw new Error('Report body was not found.');
+  }
+  return current.asBody();
+}
+
+function applyNormalFontSize_(
+  paragraph: GoogleAppsScript.Document.Paragraph,
+  body: GoogleAppsScript.Document.Body
+): void {
+  const run = paragraph.editAsText();
+  if (run.getText()) {
+    run.setFontSize(normalFontSize_(body));
+  }
+}
+
 function tightenTableParagraphs_(table: GoogleAppsScript.Document.Table): void {
   for (let r = 0; r < table.getNumRows(); r++) {
     const row = table.getRow(r);
@@ -442,7 +471,7 @@ function writeWeightIncidents_(
     p = body.appendParagraph(text);
     const run = p.editAsText();
     if (run.getText()) {
-      run.setFontSize(11);
+      run.setFontSize(normalFontSize_(body));
       run.setBold(false);
     }
   } else {
@@ -477,9 +506,9 @@ function writeDayEntries_(
   }
   const table = body.appendTable(rows);
   table.setBorderWidth(0);
-  table.setColumnWidth(0, 78);
+  table.setColumnWidth(0, ENTRY_TIME_COLUMN_WIDTH);
   for (let i = 0; i < entries.length; i++) {
-    writeEntryRow_(table.getRow(i), entries[i], dayBlue || !!entries[i].inserted);
+    writeEntryRow_(table.getRow(i), entries[i], dayBlue || !!entries[i].inserted, body);
   }
   applyTableVerticalPadding_(table);
   tightenTableParagraphs_(table);
@@ -488,7 +517,8 @@ function writeDayEntries_(
 function writeEntryRow_(
   row: GoogleAppsScript.Document.TableRow,
   entry: ReportEntry,
-  blue: boolean
+  blue: boolean,
+  body: GoogleAppsScript.Document.Body
 ): void {
   const timeCell = row.getCell(0);
   const bodyCell = row.getCell(1);
@@ -505,6 +535,7 @@ function writeEntryRow_(
     timeRun.setBold(false);
     timeRun.setUnderline(false);
   }
+  applyNormalFontSize_(timePara, body);
 
   const color = blue ? COLOR_INSERTED : COLOR_DEFAULT;
   let usedFirst = false;
@@ -514,6 +545,7 @@ function writeEntryRow_(
     tempPara.setText('Temperature: ' + formatTemperature_(entry.temperature));
     tempPara.editAsText().setForegroundColor(color);
     styleTemperatureLine_(tempPara);
+    applyNormalFontSize_(tempPara, body);
     usedFirst = true;
   }
 
@@ -533,6 +565,7 @@ function writeEntryRow_(
     }
     attachPara.editAsText().setBold(true);
     attachPara.editAsText().setForegroundColor(color);
+    applyNormalFontSize_(attachPara, body);
   } else if (!usedFirst && !notes) {
     bodyCell.getChild(0).asParagraph().clear();
   }
@@ -564,7 +597,7 @@ function appendOrReuseParagraph_(
   paragraph.setHeading(DocumentApp.ParagraphHeading.NORMAL);
   const run = paragraph.editAsText();
   if (run.getText()) {
-    run.setFontSize(11);
+    run.setFontSize(normalFontSize_(body));
     run.setBold(false);
     run.setItalic(false);
     run.setUnderline(false);
@@ -920,7 +953,7 @@ function applyNoteSpans_(
     full.setFontSize(11);
     setParagraphSpacing_(element, 4, 2);
   } else {
-    full.setFontSize(11);
+    full.setFontSize(normalFontSize_(bodyFromElement_(element)));
     setParagraphSpacing_(element, 0, 0);
   }
 

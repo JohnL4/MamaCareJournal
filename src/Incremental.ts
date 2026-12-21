@@ -277,6 +277,7 @@ function insertNewDay_(
       : body.appendParagraph(parts.join('    '));
     p.editAsText().setForegroundColor(blue ? COLOR_INSERTED : COLOR_DEFAULT);
     styleWeightIncidentsLine_(p);
+    applyNormalFontSize_(p, body);
     setParagraphSpacing_(p, 0, 2);
   }
 }
@@ -417,6 +418,7 @@ function updateWeightIncidents_(
     : body.appendParagraph(text);
   p.editAsText().setForegroundColor(color);
   styleWeightIncidentsLine_(p);
+  applyNormalFontSize_(p, body);
   setParagraphSpacing_(p, 0, 2);
   day.summary = p;
 }
@@ -499,8 +501,8 @@ function placeEntry_(
     }
     table = body.insertTable(index, [['', '']]);
     table.setBorderWidth(0);
-    table.setColumnWidth(0, 78);
-    writeEntryRow_(table.getRow(0), entry, blue);
+    table.setColumnWidth(0, ENTRY_TIME_COLUMN_WIDTH);
+    writeEntryRow_(table.getRow(0), entry, blue, body);
     applyTableVerticalPadding_(table);
     tightenTableParagraphs_(table);
     day.entryTable = table;
@@ -515,7 +517,7 @@ function placeEntry_(
     }
   }
   if (match !== -1) {
-    appendToExistingEntry_(table.getRow(match), entry, blue);
+    appendToExistingEntry_(table.getRow(match), entry, blue, body);
     return;
   }
 
@@ -528,10 +530,11 @@ function placeEntry_(
       break;
     }
   }
+  table.setColumnWidth(0, ENTRY_TIME_COLUMN_WIDTH);
   const row = table.insertTableRow(insertAt, table.getRow(0).copy());
   row.getCell(0).clear();
   row.getCell(1).clear();
-  writeEntryRow_(row, entry, blue);
+  writeEntryRow_(row, entry, blue, body);
   applyTableVerticalPadding_(table);
   tightenTableParagraphs_(table);
 }
@@ -539,7 +542,8 @@ function placeEntry_(
 function appendToExistingEntry_(
   row: GoogleAppsScript.Document.TableRow,
   entry: ReportEntry,
-  blue: boolean
+  blue: boolean,
+  body: GoogleAppsScript.Document.Body
 ): void {
   const timePara = row.getCell(0).getChild(0).asParagraph();
   if (entry.flagForDoctor) {
@@ -559,6 +563,7 @@ function appendToExistingEntry_(
     para.setText(text);
     para.editAsText().setForegroundColor(color);
     styleTemperatureLine_(para);
+    applyNormalFontSize_(para, body);
   }
 
   const notes = notesText_(entry.notes);
@@ -578,6 +583,7 @@ function appendToExistingEntry_(
     }
     attachPara.editAsText().setBold(true);
     attachPara.editAsText().setForegroundColor(color);
+    applyNormalFontSize_(attachPara, body);
   }
 
   for (let i = 0; i < bodyCell.getNumChildren(); i++) {
