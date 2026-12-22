@@ -172,7 +172,7 @@ function installDailyTrigger(): void {
   ScriptApp.newTrigger('buildCareReport')
     .timeBased()
     .everyDays(1)
-    .atHour(12)
+    .atHour(9)
     .nearMinute(15)
     .inTimezone('America/New_York')
     .create();
